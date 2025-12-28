@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Falling Fury</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        .game-title {
+            color: #fff;
+            font-size: clamp(2rem, 6vw, 3.5rem);
+            font-weight: bold;
+            text-shadow: 0 0 20px rgba(255, 100, 100, 0.8), 0 4px 8px rgba(0, 0, 0, 0.5);
+            margin-bottom: 20px;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+        }
+
+        .game-container {
+            position: relative;
+            width: 100%;
+            max-width: 600px;
+            aspect-ratio: 3 / 4;
+            max-height: 80vh;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            border-radius: 12px;
+            box-shadow: 0 0 40px rgba(0, 0, 0, 0.6), 0 0 80px rgba(100, 100, 255, 0.2);
+        }
+
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0, 0, 0, 0.7);
+            border-radius: 12px;
+            opacity: 1;
+            transition: opacity 0.3s ease;
+        }
+
+        .overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .overlay-title {
+            color: #fff;
+            font-size: clamp(1.5rem, 5vw, 2.5rem);
+            font-weight: bold;
+            text-shadow: 0 0 15px rgba(255, 100, 100, 0.6);
+            margin-bottom: 20px;
+        }
+
+        .final-score {
+            color: #ffd700;
+            font-size: clamp(1.2rem, 4vw, 2rem);
+            margin-bottom: 30px;
+            text-shadow: 0 0 10px rgba(255, 215, 0, 0.6);
+        }
+
+        .btn {
+            background: linear-gradient(180deg, #ff6b6b 0%, #ee5a5a 100%);
+            color: #fff;
+            border: none;
+            padding: 15px 50px;
+            font-size: clamp(1rem, 3vw, 1.3rem);
+            font-weight: bold;
+            border-radius: 50px;
+            cursor: pointer;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            box-shadow: 0 6px 20px rgba(238, 90, 90, 0.4), 0 3px 6px rgba(0, 0, 0, 0.3);
+            transition: all 0.2s ease;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(238, 90, 90, 0.5), 0 5px 10px rgba(0, 0, 0, 0.3);
+        }
+
+        .btn:active {
+            transform: translateY(1px);
+            box-shadow: 0 4px 15px rgba(238, 90, 90, 0.4), 0 2px 4px rgba(0, 0, 0, 0.3);
+        }
+
+        .instructions {
+            color: rgba(255, 255, 255, 0.7);
+            font-size: clamp(0.8rem, 2.5vw, 1rem);
+            margin-top: 25px;
+            text-align: center;
+            line-height: 1.6;
+        }
+    </style>
+</head>
+<body>
+    <h1 class="game-title">Falling Fury</h1>
+    <div class="game-container">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Start Screen -->
+        <div id="startScreen" class="overlay">
+            <div class="overlay-title">Ready to Blast?</div>
+            <button class="btn" id="startBtn">Play</button>
+            <div class="instructions">
+                Move: Mouse / Touch / Arrow Keys<br>
+                Shoot: Click / Tap / Spacebar
+            </div>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div id="gameOverScreen" class="overlay hidden">
+            <div class="overlay-title">Game Over</div>
+            <div class="final-score" id="finalScore">Score: 0</div>
+            <button class="btn" id="restartBtn">Play Again</button>
+        </div>
+    </div>
+
+    <script>
+        // ======================
+        // CANVAS SETUP
+        // ======================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Set internal canvas resolution
+        const CANVAS_WIDTH = 600;
+        const CANVAS_HEIGHT = 800;
+        canvas.width = CANVAS_WIDTH;
+        canvas.height = CANVAS_HEIGHT;
+
+        // ======================
+        // DOM ELEMENTS
+        // ======================
+        const startScreen = document.getElementById('startScreen');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const startBtn = document.getElementById('startBtn');
+        const restartBtn = document.getElementById('restartBtn');
+        const finalScoreEl = document.getElementById('finalScore');
+
+        // ======================
+        // GAME STATE
+        // ======================
+        let gameState = 'start'; // 'start', 'playing', 'gameover'
+        let score = 0;
+        let lives = 3;
+        let gameTime = 0;
+        let lastTime = 0;
+        let spawnTimer = 0;
+
+        // Difficulty settings
+        const BASE_SPAWN_INTERVAL = 1500; // ms between spawns
+        const MIN_SPAWN_INTERVAL = 400;
+        const BASE_FALL_SPEED = 120; // pixels per second
+        const MAX_FALL_SPEED = 300;
+
+        // ======================
+        // GAME OBJECTS
+        // ======================
+        let cannon = {
+            x: CANVAS_WIDTH / 2,
+            y: CANVAS_HEIGHT - 60,
+            width: 70,
+            height: 40,
+            barrelWidth: 20,
+            barrelHeight: 35,
+            targetX: CANVAS_WIDTH / 2
+        };
+
+        let balls = [];
+        let fallingObjects = [];
+        let particles = [];
+
+        // Input state
+        let keys = { left: false, right: false };
+        let cannonSpeed = 400; // pixels per second for keyboard
+
+        // ======================
+        // COLORS
+        // ======================
+        const objectColors = [
+            { fill: '#ff6b6b', stroke: '#cc5555' },
+            { fill: '#4ecdc4', stroke: '#3ba89f' },
+            { fill: '#ffe66d', stroke: '#ccb857' },
+            { fill: '#a66cff', stroke: '#8555cc' },
+            { fill: '#6bcb77', stroke: '#55a35f' },
+            { fill: '#ff9f43', stroke: '#cc7f35' }
+        ];
+
+        // ======================
+        // INITIALIZATION
+        // ======================
+        function init() {
+            score = 0;
+            lives = 3;
+            gameTime = 0;
+            spawnTimer = 0;
+            balls = [];
+            fallingObjects = [];
+            particles = [];
+            cannon.x = CANVAS_WIDTH / 2;
+            cannon.targetX = CANVAS_WIDTH / 2;
+        }
+
+        // ======================
+        // SPAWN FUNCTIONS
+        // ======================
+        function getSpawnInterval() {
+            // Decrease spawn interval over time (more objects)
+            const interval = BASE_SPAWN_INTERVAL - (gameTime * 15);
+            return Math.max(MIN_SPAWN_INTERVAL, interval);
+        }
+
+        function getFallSpeed() {
+            // Increase fall speed over time
+            const speed = BASE_FALL_SPEED + (gameTime * 3);
+            return Math.min(MAX_FALL_SPEED, speed);
+        }
+
+        function spawnFallingObject() {
+            const size = 30 + Math.random() * 25;
+            const color = objectColors[Math.floor(Math.random() * objectColors.length)];
+            const isCircle = Math.random() > 0.4;
+
+            fallingObjects.push({
+                x: size + Math.random() * (CANVAS_WIDTH - size * 2),
+                y: -size,
+                size: size,
+                speed: getFallSpeed() + (Math.random() * 40 - 20),
+                color: color,
+                isCircle: isCircle,
+                rotation: 0,
+                rotationSpeed: (Math.random() - 0.5) * 3
+            });
+        }
+
+        function shoot() {
+            if (gameState !== 'playing') return;
+
+            balls.push({
+                x: cannon.x,
+                y: cannon.y - cannon.barrelHeight - 10,
+                radius: 10,
+                speed: 500
+            });
+        }
+
+        function createExplosion(x, y, color) {
+            // Create particle explosion
+            for (let i = 0; i < 12; i++) {
+                const angle = (Math.PI * 2 * i) / 12;
+                const speed = 100 + Math.random() * 150;
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    radius: 4 + Math.random() * 4,
+                    color: color.fill,
+                    life: 1
+                });
+            }
+        }
+
+        // ======================
+        // UPDATE FUNCTIONS
+        // ======================
+        function update(dt) {
+            if (gameState !== 'playing') return;
+
+            gameTime += dt;
+            spawnTimer += dt * 1000;
+
+            // Spawn new objects
+            if (spawnTimer >= getSpawnInterval()) {
+                spawnFallingObject();
+                spawnTimer = 0;
+            }
+
+            // Update cannon position (keyboard)
+            if (keys.left) {
+                cannon.targetX -= cannonSpeed * dt;
+            }
+            if (keys.right) {
+                cannon.targetX += cannonSpeed * dt;
+            }
+
+            // Clamp cannon position
+            cannon.targetX = Math.max(cannon.width / 2, Math.min(CANVAS_WIDTH - cannon.width / 2, cannon.targetX));
+
+            // Smooth cannon movement
+            cannon.x += (cannon.targetX - cannon.x) * 0.15;
+
+            // Update balls
+            for (let i = balls.length - 1; i >= 0; i--) {
+                balls[i].y -= balls[i].speed * dt;
+
+                // Remove off-screen balls
+                if (balls[i].y < -balls[i].radius) {
+                    balls.splice(i, 1);
+                }
+            }
+
+            // Update falling objects
+            for (let i = fallingObjects.length - 1; i >= 0; i--) {
+                const obj = fallingObjects[i];
+                obj.y += obj.speed * dt;
+                obj.rotation += obj.rotationSpeed * dt;
+
+                // Check if reached bottom
+                if (obj.y - obj.size > CANVAS_HEIGHT) {
+                    fallingObjects.splice(i, 1);
+                    lives--;
+
+                    if (lives <= 0) {
+                        endGame();
+                    }
+                    continue;
+                }
+
+                // Check collision with balls
+                for (let j = balls.length - 1; j >= 0; j--) {
+                    const ball = balls[j];
+                    const dx = ball.x - obj.x;
+                    const dy = ball.y - obj.y;
+                    const distance = Math.sqrt(dx * dx + dy * dy);
+
+                    if (distance < ball.radius + obj.size * 0.7) {
+                        // Collision!
+                        createExplosion(obj.x, obj.y, obj.color);
+                        fallingObjects.splice(i, 1);
+                        balls.splice(j, 1);
+                        score += 10;
+                        break;
+                    }
+                }
+            }
+
+            // Update particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.vy += 200 * dt; // gravity
+                p.life -= dt * 2;
+
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                }
+            }
+        }
+
+        // ======================
+        // RENDER FUNCTIONS
+        // ======================
+        function render() {
+            // Clear and draw background
+            drawBackground();
+
+            // Draw game objects
+            drawFallingObjects();
+            drawBalls();
+            drawParticles();
+            drawCannon();
+
+            // Draw UI
+            if (gameState === 'playing') {
+                drawUI();
+            }
+        }
+
+        function drawBackground() {
+            // Gradient sky background
+            const gradient = ctx.createLinearGradient(0, 0, 0, CANVAS_HEIGHT);
+            gradient.addColorStop(0, '#0f0c29');
+            gradient.addColorStop(0.5, '#302b63');
+            gradient.addColorStop(1, '#24243e');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+            // Stars
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+            for (let i = 0; i < 50; i++) {
+                const x = (i * 127) % CANVAS_WIDTH;
+                const y = (i * 89) % (CANVAS_HEIGHT * 0.6);
+                const size = (i % 3) + 1;
+                ctx.beginPath();
+                ctx.arc(x, y, size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Ground glow
+            const groundGlow = ctx.createRadialGradient(
+                CANVAS_WIDTH / 2, CANVAS_HEIGHT + 50, 0,
+                CANVAS_WIDTH / 2, CANVAS_HEIGHT + 50, 200
+            );
+            groundGlow.addColorStop(0, 'rgba(100, 100, 255, 0.3)');
+            groundGlow.addColorStop(1, 'transparent');
+            ctx.fillStyle = groundGlow;
+            ctx.fillRect(0, CANVAS_HEIGHT - 150, CANVAS_WIDTH, 150);
+        }
+
+        function drawCannon() {
+            const cx = cannon.x;
+            const cy = cannon.y;
+
+            // Cannon shadow
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+            ctx.beginPath();
+            ctx.ellipse(cx + 5, cy + 15, cannon.width / 2, 10, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Cannon barrel
+            const barrelGradient = ctx.createLinearGradient(
+                cx - cannon.barrelWidth / 2, 0,
+                cx + cannon.barrelWidth / 2, 0
+            );
+            barrelGradient.addColorStop(0, '#666');
+            barrelGradient.addColorStop(0.3, '#999');
+            barrelGradient.addColorStop(0.7, '#888');
+            barrelGradient.addColorStop(1, '#555');
+
+            ctx.fillStyle = barrelGradient;
+            ctx.beginPath();
+            ctx.roundRect(
+                cx - cannon.barrelWidth / 2,
+                cy - cannon.barrelHeight,
+                cannon.barrelWidth,
+                cannon.barrelHeight,
+                [6, 6, 0, 0]
+            );
+            ctx.fill();
+
+            // Barrel tip glow
+            ctx.fillStyle = '#ff6b6b';
+            ctx.beginPath();
+            ctx.arc(cx, cy - cannon.barrelHeight, cannon.barrelWidth / 2 - 2, Math.PI, 0);
+            ctx.fill();
+
+            // Cannon base
+            const baseGradient = ctx.createLinearGradient(
+                cx - cannon.width / 2, cy - 10,
+                cx - cannon.width / 2, cy + cannon.height / 2
+            );
+            baseGradient.addColorStop(0, '#888');
+            baseGradient.addColorStop(0.5, '#666');
+            baseGradient.addColorStop(1, '#444');
+
+            ctx.fillStyle = baseGradient;
+            ctx.beginPath();
+            ctx.roundRect(
+                cx - cannon.width / 2,
+                cy - 10,
+                cannon.width,
+                cannon.height,
+                10
+            );
+            ctx.fill();
+
+            // Base highlight
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(
+                cx - cannon.width / 2 + 3,
+                cy - 7,
+                cannon.width - 6,
+                cannon.height - 6,
+                8
+            );
+            ctx.stroke();
+        }
+
+        function drawBalls() {
+            balls.forEach(ball => {
+                // Ball glow
+                const glow = ctx.createRadialGradient(
+                    ball.x, ball.y, 0,
+                    ball.x, ball.y, ball.radius * 2
+                );
+                glow.addColorStop(0, 'rgba(255, 100, 100, 0.6)');
+                glow.addColorStop(1, 'transparent');
+                ctx.fillStyle = glow;
+                ctx.beginPath();
+                ctx.arc(ball.x, ball.y, ball.radius * 2, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Ball body
+                const ballGradient = ctx.createRadialGradient(
+                    ball.x - ball.radius * 0.3, ball.y - ball.radius * 0.3, 0,
+                    ball.x, ball.y, ball.radius
+                );
+                ballGradient.addColorStop(0, '#ffaaaa');
+                ballGradient.addColorStop(0.5, '#ff6b6b');
+                ballGradient.addColorStop(1, '#cc5555');
+
+                ctx.fillStyle = ballGradient;
+                ctx.beginPath();
+                ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Ball highlight
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+                ctx.beginPath();
+                ctx.arc(ball.x - ball.radius * 0.3, ball.y - ball.radius * 0.3, ball.radius * 0.3, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+
+        function drawFallingObjects() {
+            fallingObjects.forEach(obj => {
+                ctx.save();
+                ctx.translate(obj.x, obj.y);
+                ctx.rotate(obj.rotation);
+
+                // Shadow
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+                if (obj.isCircle) {
+                    ctx.beginPath();
+                    ctx.arc(4, 4, obj.size, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    ctx.fillRect(-obj.size + 4, -obj.size + 4, obj.size * 2, obj.size * 2);
+                }
+
+                // Object body
+                const gradient = ctx.createRadialGradient(
+                    -obj.size * 0.3, -obj.size * 0.3, 0,
+                    0, 0, obj.size * 1.5
+                );
+                gradient.addColorStop(0, obj.color.fill);
+                gradient.addColorStop(1, obj.color.stroke);
+                ctx.fillStyle = gradient;
+
+                if (obj.isCircle) {
+                    ctx.beginPath();
+                    ctx.arc(0, 0, obj.size, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    // Outline
+                    ctx.strokeStyle = obj.color.stroke;
+                    ctx.lineWidth = 3;
+                    ctx.stroke();
+                } else {
+                    ctx.beginPath();
+                    ctx.roundRect(-obj.size, -obj.size, obj.size * 2, obj.size * 2, obj.size * 0.3);
+                    ctx.fill();
+
+                    // Outline
+                    ctx.strokeStyle = obj.color.stroke;
+                    ctx.lineWidth = 3;
+                    ctx.stroke();
+                }
+
+                // Highlight
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+                if (obj.isCircle) {
+                    ctx.beginPath();
+                    ctx.arc(-obj.size * 0.3, -obj.size * 0.3, obj.size * 0.3, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    ctx.beginPath();
+                    ctx.arc(-obj.size * 0.4, -obj.size * 0.4, obj.size * 0.25, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                ctx.restore();
+            });
+        }
+
+        function drawParticles() {
+            particles.forEach(p => {
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius * p.life, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            ctx.globalAlpha = 1;
+        }
+
+        function drawUI() {
+            // Score
+            ctx.fillStyle = '#fff';
+            ctx.font = 'bold 28px "Segoe UI", sans-serif';
+            ctx.textAlign = 'left';
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+            ctx.shadowBlur = 4;
+            ctx.shadowOffsetX = 2;
+            ctx.shadowOffsetY = 2;
+            ctx.fillText(`Score: ${score}`, 20, 40);
+
+            // Lives
+            ctx.textAlign = 'right';
+            ctx.fillText(`Lives: ${lives}`, CANVAS_WIDTH - 20, 40);
+
+            // Reset shadow
+            ctx.shadowColor = 'transparent';
+            ctx.shadowBlur = 0;
+            ctx.shadowOffsetX = 0;
+            ctx.shadowOffsetY = 0;
+
+            // Draw heart icons for lives
+            for (let i = 0; i < lives; i++) {
+                drawHeart(CANVAS_WIDTH - 30 - (i * 30), 60, 12);
+            }
+        }
+
+        function drawHeart(x, y, size) {
+            ctx.fillStyle = '#ff6b6b';
+            ctx.beginPath();
+            ctx.moveTo(x, y + size * 0.3);
+            ctx.bezierCurveTo(x, y, x - size, y, x - size, y + size * 0.5);
+            ctx.bezierCurveTo(x - size, y + size, x, y + size * 1.2, x, y + size * 1.5);
+            ctx.bezierCurveTo(x, y + size * 1.2, x + size, y + size, x + size, y + size * 0.5);
+            ctx.bezierCurveTo(x + size, y, x, y, x, y + size * 0.3);
+            ctx.fill();
+        }
+
+        // ======================
+        // GAME STATE MANAGEMENT
+        // ======================
+        function startGame() {
+            init();
+            gameState = 'playing';
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            lastTime = performance.now();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function endGame() {
+            gameState = 'gameover';
+            finalScoreEl.textContent = `Score: ${score}`;
+            gameOverScreen.classList.remove('hidden');
+        }
+
+        // ======================
+        // GAME LOOP
+        // ======================
+        function gameLoop(currentTime) {
+            const dt = Math.min((currentTime - lastTime) / 1000, 0.1); // Cap delta time
+            lastTime = currentTime;
+
+            update(dt);
+            render();
+
+            if (gameState === 'playing') {
+                requestAnimationFrame(gameLoop);
+            } else if (gameState === 'gameover') {
+                render(); // Final render
+            }
+        }
+
+        // ======================
+        // INPUT HANDLING
+        // ======================
+
+        // Get canvas-relative coordinates
+        function getCanvasCoords(clientX) {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = CANVAS_WIDTH / rect.width;
+            return (clientX - rect.left) * scaleX;
+        }
+
+        // Mouse events
+        canvas.addEventListener('mousemove', (e) => {
+            if (gameState === 'playing') {
+                cannon.targetX = getCanvasCoords(e.clientX);
+            }
+        });
+
+        canvas.addEventListener('click', (e) => {
+            if (gameState === 'playing') {
+                shoot();
+            }
+        });
+
+        // Touch events
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            if (gameState === 'playing') {
+                const touch = e.touches[0];
+                cannon.targetX = getCanvasCoords(touch.clientX);
+                shoot();
+            }
+        }, { passive: false });
+
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            if (gameState === 'playing') {
+                const touch = e.touches[0];
+                cannon.targetX = getCanvasCoords(touch.clientX);
+            }
+        }, { passive: false });
+
+        // Keyboard events
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+                keys.left = true;
+            }
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+                keys.right = true;
+            }
+            if (e.key === ' ' || e.key === 'Spacebar') {
+                e.preventDefault();
+                shoot();
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+                keys.left = false;
+            }
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+                keys.right = false;
+            }
+        });
+
+        // Button events
+        startBtn.addEventListener('click', startGame);
+        restartBtn.addEventListener('click', startGame);
+
+        // Prevent context menu on long press
+        canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+        // ======================
+        // INITIAL RENDER
+        // ======================
+        // Draw initial background
+        render();
+    </script>
+</body>
+</html>
