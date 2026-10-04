@@ -1,23 +1,21 @@
 # Falling Fury
 
-A self-contained canvas arcade shooter. Dodge falling hazards, shoot targets, and survive as long as possible while tracking your score and remaining lives.
+Take control of a cannon and blast falling objects before they reach the ground. Every hit earns points, but the objects fall faster and more often as you survive. How high can you score?
 
 ![Falling Fury gameplay](screenshot.png)
 
-## Run locally
+## How to play
 
-No dependencies or build step are required. From the repository root, run:
+- Select **Play** to begin with three lives.
+- Aim your cannon and shoot the falling objects. Each hit earns **10 points**; each object that reaches the ground costs a life.
+- When your lives run out, select **Play Again** and try to beat your score.
+
+**Controls:** Move with the **mouse**, **touch**, or **← / →** arrow keys. Shoot with a **click**, **tap**, or **Space**.
+
+## Play locally
 
 ```sh
 python3 -m http.server 8000
 ```
 
-Open <http://localhost:8000/> in a browser. You can also open `index.html` directly.
-
-## Play
-
-Select **Play** to start. Move with the mouse, touch, or arrow keys; shoot by clicking, tapping, or pressing **Space**. After losing all three lives, select **Play Again** to restart.
-
-## Project structure
-
-`index.html` contains the page, styles, canvas drawing, and game logic; there are no external packages.
+Open <http://localhost:8000/> in your browser. You can also open `index.html` directly.
